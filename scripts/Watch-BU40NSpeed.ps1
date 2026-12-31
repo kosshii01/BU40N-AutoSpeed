@@ -1,12 +1,21 @@
 [CmdletBinding()]
 param(
-    [string]$SgRawPath = "$PSScriptRoot\sg3_utils\sg_raw.exe",
+    [string]$SgRawPath,
     [string]$MakeMKVPath = "$([Environment]::GetFolderPath('ProgramFilesX86'))\MakeMKV\makemkvcon64.exe",
     [ValidateRange(3,60)][int]$IntervalSeconds = 3,
-    [string]$LogPath = "$PSScriptRoot\speed.log"
+    [string]$LogPath
 )
 $ErrorActionPreference = 'Stop'
-$null = New-Item -ItemType Directory -Path (Split-Path -Parent $LogPath) -Force
+# Resolve script-relative defaults in the body, not the param block.
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ([string]::IsNullOrWhiteSpace($scriptDir)) { throw 'Cannot resolve script directory.' }
+if (-not $SgRawPath) { $SgRawPath = Join-Path $scriptDir 'sg3_utils\sg_raw.exe' }
+if (-not $LogPath) { $LogPath = Join-Path $scriptDir 'speed.log' }
+$LogPath = [IO.Path]::GetFullPath($LogPath)
+$logDir = Split-Path -Parent $LogPath
+if (-not (Test-Path -LiteralPath $logDir -PathType Container)) {
+    $null = New-Item -ItemType Directory -Path $logDir -Force
+}
 function Write-Log([string]$Message) {
     Add-Content -LiteralPath $LogPath -Value ('{0:s} {1}' -f (Get-Date), $Message)
 }
@@ -15,7 +24,7 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started (v0.2).'
+    Write-Log 'Watcher started (v0.2.1).'
     if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf) -or
         -not (Test-Path -LiteralPath $MakeMKVPath -PathType Leaf)) {
         Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
