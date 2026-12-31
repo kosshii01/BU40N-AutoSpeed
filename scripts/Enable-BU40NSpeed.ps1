@@ -1,15 +1,13 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory=$true)][string]$SgRawPath,
-    [string]$MakeMKVPath = "$([Environment]::GetFolderPath('ProgramFilesX86'))\MakeMKV\makemkvcon64.exe",
     [string]$Drive = 'D:'
 )
 $ErrorActionPreference = 'Stop'
 $SgRawPath = (Resolve-Path -LiteralPath $SgRawPath).Path
-$MakeMKVPath = (Resolve-Path -LiteralPath $MakeMKVPath).Path
 $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $Drive
 if (-not $profile.IsDvdRom) { throw 'Only DVD-ROM profile 0x0010 was tested.' }
-if (-not $PSCmdlet.ShouldProcess($Drive, 'Initialize and request rated DVD read speed')) { return }
+if (-not $PSCmdlet.ShouldProcess($Drive, 'Request rated DVD read speed')) { return }
 function Invoke-NativeChecked {
     param([string]$Executable, [string[]]$Arguments)
     $old = $ErrorActionPreference
@@ -25,11 +23,6 @@ function Invoke-NativeChecked {
 }
 # This is the order observed on the test unit. The internal semantics
 # of vendor-specific READ BUFFER mode are not verified.
-$info = Invoke-NativeChecked $MakeMKVPath @('info', "dev:$Drive")
-if ($info -notmatch 'Using LibreDrive mode') { throw 'Expected initialization not reported.' }
-# Check the device/profile again before the vendor-specific request.
-$profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $Drive
-if (-not $profile.IsDvdRom) { throw 'Media changed.' }
 $response = Invoke-NativeChecked $SgRawPath @('--request=4','--verbose',$Drive,'3C','01','44','14','2C','01','00','00','04','00')
 if ($response -notmatch '(?im)^\s*0{2,8}\s+08\s+(04|08)\s+40\s+00(?:\s|$)' -or $response -notmatch 'SCSI Status:\s*Good') {
     throw 'UNEXPECTED_RESPONSE: no further speed requests sent.'
