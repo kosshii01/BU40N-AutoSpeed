@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
     [string]$SgRawPath,
-    [string]$MakeMKVPath = "$([Environment]::GetFolderPath('ProgramFilesX86'))\MakeMKV\makemkvcon64.exe",
     [ValidateRange(3,60)][int]$IntervalSeconds = 3,
     [string]$LogPath
 )
@@ -24,9 +23,8 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started (v0.2.1).'
-    if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf) -or
-        -not (Test-Path -LiteralPath $MakeMKVPath -PathType Leaf)) {
+    Write-Log 'Watcher started (v0.3.0).'
+    if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf)) {
         Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
         exit 1
     }
@@ -34,7 +32,7 @@ try {
     $done = $false
     $attempt = 0
     $next = [DateTime]::MinValue
-    $delays = @(15,30,60,120)
+    $delays = @(3,5,15,30)
     while ($true) {
         try {
             $devices = @(Get-CimInstance Win32_CDROMDrive | Where-Object {
@@ -55,6 +53,7 @@ try {
             if ($done -or (Get-Date) -lt $next) { continue }
             $attempt++
             Write-Log "Attempt $attempt/5 on $drive"
+            $timer = [System.Diagnostics.Stopwatch]::StartNew()
             try {
                 $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $drive
                 if (-not $profile.IsDvdRom) {
@@ -64,9 +63,10 @@ try {
                 }
                 # Do not block merely because a named application is open.
                 # The native commands may fail if the device is genuinely busy.
-                & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false | Out-Null
+                & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -Drive $drive -Confirm:$false | Out-Null
                 $done = $true
-                Write-Log "High-speed commands completed: $drive (throughput unverified)"
+                $timer.Stop()
+                Write-Log "High-speed commands completed: $drive in $($timer.ElapsedMilliseconds) ms (throughput unverified)"
             } catch {
                 if ($_.Exception.Message -like 'UNEXPECTED_RESPONSE:*') {
                     $done = $true
