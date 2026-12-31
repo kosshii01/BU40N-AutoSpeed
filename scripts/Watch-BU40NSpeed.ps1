@@ -24,7 +24,7 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started (v0.4.1).'
+    Write-Log 'Watcher started (v0.5.0).'
     if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf)) {
         Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
         exit 1
@@ -57,17 +57,25 @@ try {
             $timer = [System.Diagnostics.Stopwatch]::StartNew()
             try {
                 $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $drive
-                if (-not $profile.IsDvdRom) {
+                if ($profile.IsDvdRom) {
+                    # Do not block merely because a named application is open.
+                    $result = & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false
+                    $done = $true
+                    $timer.Stop()
+                    Write-Log "High-speed commands completed: $drive in $($timer.ElapsedMilliseconds) ms; mode=$($result.Mode) (throughput unverified)"
+                } elseif ($profile.Profile -eq '0x0008') {
+                    $result = & "$PSScriptRoot\Enable-BU40NAudioSpeed.ps1" -SgRawPath $SgRawPath -Drive $drive
+                    $done = $true
+                    $timer.Stop()
+                    if ($result.Skipped) {
+                        Write-Log 'Skipped: unsupported or non-audio CD TOC.'
+                    } else {
+                        Write-Log "Audio CD warmup completed: $drive in $($timer.ElapsedMilliseconds) ms; warmup=$($result.WarmupSpeedX)x (application throughput unverified)"
+                    }
+                } else {
                     Write-Log "Skipped: profile $($profile.Profile)"
                     $done = $true
-                    continue
                 }
-                # Do not block merely because a named application is open.
-                # The native commands may fail if the device is genuinely busy.
-                $result = & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false
-                $done = $true
-                $timer.Stop()
-                Write-Log "High-speed commands completed: $drive in $($timer.ElapsedMilliseconds) ms; mode=$($result.Mode) (throughput unverified)"
             } catch {
                 $reason = $_.Exception.Message
                 if ($reason -match '^(STAGE|DEPENDENCY_MISSING|UNEXPECTED_RESPONSE):') { Write-Log $reason }
