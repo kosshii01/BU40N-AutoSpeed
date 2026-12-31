@@ -7,8 +7,6 @@ $ErrorActionPreference = 'Stop'
 $taskName = 'BU40N-AutoSpeed'
 $dest = Join-Path $InstallDir 'sg3_utils'
 $installedSg = Join-Path $dest 'sg_raw.exe'
-$mk = "$([Environment]::GetFolderPath('ProgramFilesX86'))\MakeMKV\makemkvcon64.exe"
-if (-not (Test-Path -LiteralPath $mk -PathType Leaf)) { throw 'Install MakeMKV first.' }
 if (-not $SgRawPath -and -not (Test-Path -LiteralPath $installedSg -PathType Leaf)) {
     $downloads = Join-Path $env:USERPROFILE 'Downloads'
     $candidates = @(Get-ChildItem -LiteralPath $downloads -Recurse -File -Filter sg_raw.exe -ErrorAction SilentlyContinue)
@@ -29,7 +27,12 @@ if (-not (Test-Path -LiteralPath $installedSg -PathType Leaf)) { throw 'sg_raw.e
 if ($LASTEXITCODE -ne 0) { throw 'sg_raw.exe failed to start; check dependencies.' }
 $sourceScripts = $PSScriptRoot
 foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Watch-BU40NSpeed.ps1')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $sourceScripts $name) -PathType Leaf)) { throw "Missing script: $name" }
+    $candidate = Join-Path $sourceScripts $name
+    if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Missing script: $name" }
+    $tokens = $null
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($candidate, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) { throw "Syntax error in $name : $($errors[0].Message)" }
 }
 $null = New-Item -ItemType Directory -Path $InstallDir -Force
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
@@ -64,5 +67,5 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed. Log is $InstallDir\speed.log"
+Write-Output "Installed v0.3.0. Log is $InstallDir\speed.log"
 Write-Output 'After verifying the installed files, the extracted Downloads copies may be removed.'
