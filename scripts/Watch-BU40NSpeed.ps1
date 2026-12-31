@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$SgRawPath,
+    [string]$MakeMKVPath,
     [ValidateRange(3,60)][int]$IntervalSeconds = 3,
     [string]$LogPath
 )
@@ -23,7 +24,7 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started (v0.3.0).'
+    Write-Log 'Watcher started (v0.4.0).'
     if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf)) {
         Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
         exit 1
@@ -63,12 +64,42 @@ try {
                 }
                 # Do not block merely because a named application is open.
                 # The native commands may fail if the device is genuinely busy.
-                & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -Drive $drive -Confirm:$false | Out-Null
+                $result = & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false
                 $done = $true
                 $timer.Stop()
-                Write-Log "High-speed commands completed: $drive in $($timer.ElapsedMilliseconds) ms (throughput unverified)"
+                Write-Log "High-speed commands completed: $drive in $($timer.ElapsedMilliseconds) ms; mode=$($result.Mode) (throughput unverified)"
             } catch {
-                if ($_.Exception.Message -like 'UNEXPECTED_RESPONSE:*') {
+                $reason = $_.Exception.Message
+                if ($reason -match '^(STAGE|DEPENDENCY_MISSING|UNEXPECTED_RESPONSE):') { Write-Log $reason }
+                elseif ($reason -match '^GET CONFIGURATION failed: \d+
+                    $done = $true
+                    Write-Log 'Unexpected vendor response; stopped for this insertion.'
+                } elseif ($attempt -ge 5) {
+                    $done = $true
+                    Write-Log 'Retry limit reached; reinsert media or restart watcher.'
+                } else {
+                    $delay = $delays[$attempt-1]
+                    $next = (Get-Date).AddSeconds($delay)
+                    Write-Log "Attempt failed; retry in $delay seconds."
+                }
+            }
+        } catch {
+            $next = (Get-Date).AddSeconds(15)
+            Write-Log 'Device detection failed; waiting.'
+        } finally {
+            Start-Sleep -Seconds $IntervalSeconds
+        }
+    }
+} finally {
+    if ($owns) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+}
+) { Write-Log $reason }
+                else { Write-Log 'Attempt failed during device/profile or command processing.' }
+                if ($reason -like 'DEPENDENCY_MISSING:*') {
+                    $done = $true
+                    Write-Log 'Missing fallback dependency; stopped for this insertion.'
+                } elseif ($reason -like 'UNEXPECTED_RESPONSE:*') {
                     $done = $true
                     Write-Log 'Unexpected vendor response; stopped for this insertion.'
                 } elseif ($attempt -ge 5) {
