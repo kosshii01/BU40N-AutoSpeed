@@ -30,7 +30,7 @@ if (-not (Test-Path -LiteralPath $mk -PathType Leaf)) {
     Write-Warning 'MakeMKV is not installed at the default path. Cold-start fallback will be unavailable.'
 }
 $sourceScripts = $PSScriptRoot
-foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Watch-BU40NSpeed.ps1')) {
+foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Enable-BU40NAudioSpeed.ps1','Watch-BU40NSpeed.ps1')) {
     $candidate = Join-Path $sourceScripts $name
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Missing script: $name" }
     $tokens = $null
@@ -38,6 +38,8 @@ foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Watch
     $null = [System.Management.Automation.Language.Parser]::ParseFile($candidate, [ref]$tokens, [ref]$errors)
     if ($errors.Count -gt 0) { throw "Syntax error in $name at line $($errors[0].Extent.StartLineNumber): $($errors[0].Message)" }
 }
+# Compile the CD helper before replacing the installed watcher; no drive access.
+& (Join-Path $sourceScripts 'Enable-BU40NAudioSpeed.ps1') -ValidateOnly
 $null = New-Item -ItemType Directory -Path $InstallDir -Force
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($existing) { Stop-ScheduledTask -TaskName $taskName -ErrorAction Stop }
@@ -47,11 +49,11 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {
     $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($old,[StringComparison]::OrdinalIgnoreCase) -ge 0
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-foreach ($name in @('AutoSpeed.ps1','SilentLauncher.vbs','Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1')) {
+foreach ($name in @('AutoSpeed.ps1','SilentLauncher.vbs','Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Enable-BU40NAudioSpeed.ps1')) {
     $p = Join-Path $InstallDir $name
     if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination "$p.$stamp.bak" }
 }
-foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1')) {
+foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Enable-BU40NAudioSpeed.ps1')) {
     Copy-Item -LiteralPath (Join-Path $sourceScripts $name) -Destination $InstallDir -Force
 }
 Copy-Item -LiteralPath (Join-Path $sourceScripts 'Watch-BU40NSpeed.ps1') -Destination $old -Force
@@ -71,5 +73,5 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed v0.4.1. Log is $InstallDir\speed.log"
+Write-Output "Installed v0.5.0. Log is $InstallDir\speed.log"
 Write-Output 'After verifying the installed files, the extracted Downloads copies may be removed.'
