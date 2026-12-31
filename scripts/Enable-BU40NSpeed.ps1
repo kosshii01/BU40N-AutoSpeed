@@ -9,9 +9,6 @@ $SgRawPath = (Resolve-Path -LiteralPath $SgRawPath).Path
 $MakeMKVPath = (Resolve-Path -LiteralPath $MakeMKVPath).Path
 $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $Drive
 if (-not $profile.IsDvdRom) { throw 'Only DVD-ROM profile 0x0010 was tested.' }
-if (Get-Process -Name 'makemkv','makemkvcon','makemkvcon64','DVD Shrink 3.2','DVD Shrink','MusicBee','OptiDriveControl' -ErrorAction SilentlyContinue) {
-    throw 'Close other optical drive applications first.'
-}
 if (-not $PSCmdlet.ShouldProcess($Drive, 'Initialize and request rated DVD read speed')) { return }
 function Invoke-NativeChecked {
     param([string]$Executable, [string[]]$Arguments)
@@ -35,7 +32,7 @@ $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -
 if (-not $profile.IsDvdRom) { throw 'Media changed.' }
 $response = Invoke-NativeChecked $SgRawPath @('--request=4','--verbose',$Drive,'3C','01','44','14','2C','01','00','00','04','00')
 if ($response -notmatch '(?im)^\s*0{2,8}\s+08\s+(04|08)\s+40\s+00(?:\s|$)' -or $response -notmatch 'SCSI Status:\s*Good') {
-    throw 'Unexpected vendor-specific response; no further speed requests sent.'
+    throw 'UNEXPECTED_RESPONSE: no further speed requests sent.'
 }
 foreach ($speed in @('FF','2C')) {
     $write = if ($speed -eq 'FF') { 'FF' } else { '00' }
