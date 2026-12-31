@@ -1,0 +1,12 @@
+*.pcap
+*.pcapng
+*.bin
+*.rom
+*.iso
+*.mkv
+*.log
+*.vob
+*.wav
+*.flac
+*.mp3
+config.local.json
