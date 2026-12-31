@@ -36,7 +36,7 @@ foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Watch
     $tokens = $null
     $errors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile($candidate, [ref]$tokens, [ref]$errors)
-    if ($errors.Count -gt 0) { throw "Syntax error in $name : $($errors[0].Message)" }
+    if ($errors.Count -gt 0) { throw "Syntax error in $name at line $($errors[0].Extent.StartLineNumber): $($errors[0].Message)" }
 }
 $null = New-Item -ItemType Directory -Path $InstallDir -Force
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
@@ -71,5 +71,5 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed v0.4.0. Log is $InstallDir\speed.log"
+Write-Output "Installed v0.4.1. Log is $InstallDir\speed.log"
 Write-Output 'After verifying the installed files, the extracted Downloads copies may be removed.'
