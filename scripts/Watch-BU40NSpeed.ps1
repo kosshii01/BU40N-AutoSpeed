@@ -24,7 +24,7 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started (v0.4.0).'
+    Write-Log 'Watcher started (v0.4.1).'
     if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf)) {
         Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
         exit 1
@@ -71,30 +71,7 @@ try {
             } catch {
                 $reason = $_.Exception.Message
                 if ($reason -match '^(STAGE|DEPENDENCY_MISSING|UNEXPECTED_RESPONSE):') { Write-Log $reason }
-                elseif ($reason -match '^GET CONFIGURATION failed: \d+
-                    $done = $true
-                    Write-Log 'Unexpected vendor response; stopped for this insertion.'
-                } elseif ($attempt -ge 5) {
-                    $done = $true
-                    Write-Log 'Retry limit reached; reinsert media or restart watcher.'
-                } else {
-                    $delay = $delays[$attempt-1]
-                    $next = (Get-Date).AddSeconds($delay)
-                    Write-Log "Attempt failed; retry in $delay seconds."
-                }
-            }
-        } catch {
-            $next = (Get-Date).AddSeconds(15)
-            Write-Log 'Device detection failed; waiting.'
-        } finally {
-            Start-Sleep -Seconds $IntervalSeconds
-        }
-    }
-} finally {
-    if ($owns) { $mutex.ReleaseMutex() }
-    $mutex.Dispose()
-}
-) { Write-Log $reason }
+                elseif ($reason -match '^GET CONFIGURATION failed: \d+$') { Write-Log $reason }
                 else { Write-Log 'Attempt failed during device/profile or command processing.' }
                 if ($reason -like 'DEPENDENCY_MISSING:*') {
                     $done = $true
