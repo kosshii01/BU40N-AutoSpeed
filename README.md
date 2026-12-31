@@ -14,7 +14,7 @@
 | 同一範囲の高速化 | 約2.01倍 |
 | MakeMKVの表示最大 | 8.0倍速（10.6 M/s表示） |
 | 音楽CD・BD | 未検証 |
-| ログオン時自動化 | 試作、実機での継続運用は未確認 |
+| ログオン時自動化 | v0.2：旧版のログオン起動を確認、改訂版は実機未試験 |
 
 詳細は [検証記録](docs/measurements.md) を参照してください。速度を変更する要求に SCSI Status: Good が返るだけでは、実際の速度変更を証明できません。
 
@@ -32,9 +32,10 @@
 - `docs/automation.md` — 自動化の設計と検証計画
 - `scripts/Get-OpticalDriveProfile.ps1` — Windows PowerShell 5.1用の読み取り専用診断スクリプト
 - `scripts/Enable-BU40NSpeed.ps1` — DVD-ROM限定の手動速度要求（実験版）
-- `scripts/Watch-BU40NSpeed.ps1` — メディア検出・速度要求の監視（実験版）
+- `scripts/Watch-BU40NSpeed.ps1` — メディア検出・速度要求の監視（最大5回再試行）
+- `scripts/Install-AutoSpeed.ps1` — ローカルへの依存ファイル配置・ログオンタスク登録
 
-診断スクリプトは速度変更・ファームウェア書き込み・ディスク内容の読み出しを行いません。速度要求・監視スクリプトはWindows実機未試験です。自動起動は未登録であり、手順と制限は [自動化設計](docs/automation.md) を確認してください。sg3_utilsとMakeMKVは別途導入が必要です。
+診断スクリプトは速度変更・ファームウェア書き込み・ディスク内容の読み出しを行いません。速度要求・監視スクリプトはWindows実機未試験です。インストーラーを実行した場合のみ自動起動を登録・更新します。手順と制限は [自動化設計](docs/automation.md) を確認してください。sg3_utilsとMakeMKVは別途導入が必要です。
 
 ## 参考資料
 
