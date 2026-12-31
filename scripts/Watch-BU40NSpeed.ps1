@@ -1,13 +1,11 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][string]$SgRawPath,
+    [string]$SgRawPath = "$PSScriptRoot\sg3_utils\sg_raw.exe",
     [string]$MakeMKVPath = "$([Environment]::GetFolderPath('ProgramFilesX86'))\MakeMKV\makemkvcon64.exe",
     [ValidateRange(3,60)][int]$IntervalSeconds = 3,
-    [string]$LogPath = "$env:LOCALAPPDATA\BU40N-Speed\AutoSpeed.log"
+    [string]$LogPath = "$PSScriptRoot\speed.log"
 )
 $ErrorActionPreference = 'Stop'
-$SgRawPath = (Resolve-Path -LiteralPath $SgRawPath).Path
-$MakeMKVPath = (Resolve-Path -LiteralPath $MakeMKVPath).Path
 $null = New-Item -ItemType Directory -Path (Split-Path -Parent $LogPath) -Force
 function Write-Log([string]$Message) {
     Add-Content -LiteralPath $LogPath -Value ('{0:s} {1}' -f (Get-Date), $Message)
@@ -17,36 +15,65 @@ $owns = $false
 try {
     try { $owns = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owns = $true }
     if (-not $owns) { return }
-    Write-Log 'Watcher started.'
-    $lastAttempt = $null
+    Write-Log 'Watcher started (v0.2).'
+    if (-not (Test-Path -LiteralPath $SgRawPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $MakeMKVPath -PathType Leaf)) {
+        Write-Log 'Dependency missing; reinstall rather than repeatedly retrying.'
+        exit 1
+    }
+    $key = $null
+    $done = $false
+    $attempt = 0
+    $next = [DateTime]::MinValue
+    $delays = @(15,30,60,120)
     while ($true) {
         try {
             $devices = @(Get-CimInstance Win32_CDROMDrive | Where-Object {
                 $_.Name -like '*BU40N*' -and $_.PNPDeviceID -like '*REV_1.03*' -and $_.MediaLoaded
             })
-            if ($devices.Count -ne 1) {
-                $lastAttempt = $null
-                continue
-            }
-            $drive = $devices[0].Drive
+            if ($devices.Count -ne 1) { $key = $null; continue }
+            $d = $devices[0]
+            $drive = $d.Drive
             if ($drive -notmatch '^[A-Za-z]:$') { continue }
-            # Volume serial is only used in RAM for change detection, never logged.
-            $volume = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$drive'" -ErrorAction SilentlyContinue
-            if (-not $volume -or -not $volume.VolumeSerialNumber) { 
-                $lastAttempt = $null
-                continue
+            # Never log the device ID or volume identifiers.
+            $newKey = "$($d.PNPDeviceID)|$drive|$($d.VolumeSerialNumber)|$($d.VolumeName)"
+            if ($newKey -ne $key) {
+                $key = $newKey
+                $done = $false
+                $attempt = 0
+                $next = [DateTime]::MinValue
             }
-            $key = "$($devices[0].PNPDeviceID)|$drive|$($volume.VolumeSerialNumber)"
-            if ($key -eq $lastAttempt) { continue }
-            if (Get-Process -Name 'makemkv','makemkvcon','makemkvcon64','DVD Shrink 3.2','DVD Shrink','MusicBee','OptiDriveControl' -ErrorAction SilentlyContinue) { continue }
-            $lastAttempt = $key
-            $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $drive
-            if (-not $profile.IsDvdRom) { Write-Log 'Skipped: non-DVD-ROM profile.'; continue }
-            & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false | Out-Null
-            Write-Log 'DVD-ROM speed request accepted (throughput unverified).'
+            if ($done -or (Get-Date) -lt $next) { continue }
+            $attempt++
+            Write-Log "Attempt $attempt/5 on $drive"
+            try {
+                $profile = & "$PSScriptRoot\Get-OpticalDriveProfile.ps1" -SgRawPath $SgRawPath -Drive $drive
+                if (-not $profile.IsDvdRom) {
+                    Write-Log "Skipped: profile $($profile.Profile)"
+                    $done = $true
+                    continue
+                }
+                # Do not block merely because a named application is open.
+                # The native commands may fail if the device is genuinely busy.
+                & "$PSScriptRoot\Enable-BU40NSpeed.ps1" -SgRawPath $SgRawPath -MakeMKVPath $MakeMKVPath -Drive $drive -Confirm:$false | Out-Null
+                $done = $true
+                Write-Log "High-speed commands completed: $drive (throughput unverified)"
+            } catch {
+                if ($_.Exception.Message -like 'UNEXPECTED_RESPONSE:*') {
+                    $done = $true
+                    Write-Log 'Unexpected vendor response; stopped for this insertion.'
+                } elseif ($attempt -ge 5) {
+                    $done = $true
+                    Write-Log 'Retry limit reached; reinsert media or restart watcher.'
+                } else {
+                    $delay = $delays[$attempt-1]
+                    $next = (Get-Date).AddSeconds($delay)
+                    Write-Log "Attempt failed; retry in $delay seconds."
+                }
+            }
         } catch {
-            # Do not log raw native output or identifying paths.
-            Write-Log 'Attempt failed; reinsert media before retrying.'
+            $next = (Get-Date).AddSeconds(15)
+            Write-Log 'Device detection failed; waiting.'
         } finally {
             Start-Sleep -Seconds $IntervalSeconds
         }
