@@ -31,8 +31,10 @@
 - `docs/measurements.md` — 実測と解析の記録
 - `docs/automation.md` — 自動化の設計と検証計画
 - `scripts/Get-OpticalDriveProfile.ps1` — Windows PowerShell 5.1用の読み取り専用診断スクリプト
+- `scripts/Enable-BU40NSpeed.ps1` — DVD-ROM限定の手動速度要求（実験版）
+- `scripts/Watch-BU40NSpeed.ps1` — メディア検出・速度要求の監視（実験版）
 
-診断スクリプトは速度変更・ファームウェア書き込み・ディスク内容の読み出しを行いません。sg3_utilsを別途導入してください。
+診断スクリプトは速度変更・ファームウェア書き込み・ディスク内容の読み出しを行いません。速度要求・監視スクリプトはWindows実機未試験です。自動起動は未登録であり、手順と制限は [自動化設計](docs/automation.md) を確認してください。sg3_utilsとMakeMKVは別途導入が必要です。
 
 ## 参考資料
 
