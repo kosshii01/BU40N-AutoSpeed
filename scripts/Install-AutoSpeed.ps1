@@ -25,6 +25,10 @@ if ($SgRawPath) {
 if (-not (Test-Path -LiteralPath $installedSg -PathType Leaf)) { throw 'sg_raw.exe not installed.' }
 & $installedSg --version
 if ($LASTEXITCODE -ne 0) { throw 'sg_raw.exe failed to start; check dependencies.' }
+$mk = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'MakeMKV\makemkvcon64.exe'
+if (-not (Test-Path -LiteralPath $mk -PathType Leaf)) {
+    Write-Warning 'MakeMKV is not installed at the default path. Cold-start fallback will be unavailable.'
+}
 $sourceScripts = $PSScriptRoot
 foreach ($name in @('Get-OpticalDriveProfile.ps1','Enable-BU40NSpeed.ps1','Watch-BU40NSpeed.ps1')) {
     $candidate = Join-Path $sourceScripts $name
@@ -67,5 +71,5 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed v0.3.0. Log is $InstallDir\speed.log"
+Write-Output "Installed v0.4.0. Log is $InstallDir\speed.log"
 Write-Output 'After verifying the installed files, the extracted Downloads copies may be removed.'
