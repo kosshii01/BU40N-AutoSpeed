@@ -16,7 +16,7 @@ if (-not $device[0].MediaLoaded) { throw 'No media loaded.' }
 $old = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
-    $lines = @(& $SgRawPath --request=8 --verbose $Drive 46 00 00 00 00 00 00 00 08 00 2>&1)
+    $lines = @(& $SgRawPath --request=8 --verbose $Drive '46' '00' '00' '00' '00' '00' '00' '00' '08' '00' 2>&1)
     $rc = $LASTEXITCODE
 } finally {
     $ErrorActionPreference = $old
